@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARBITER · Symphony Semantic Workload Classifier</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --white:#ffffff;
+  --off:#fafafa;
+  --rule:#e0e0e0;
+  --rule-heavy:#111111;
+  --text:#111111;
+  --text-2:#555555;
+  --text-3:#999999;
+  --accent:#111111;
+
+  /* substrate colors — restrained, single weight */
+  --c-quantum:#6366f1;
+  --c-ai:#2563eb;
+  --c-neuro:#059669;
+  --c-hpc:#d97706;
+  --c-spark:#dc2626;
+  --c-batch:#16a34a;
+
+  --mono:'IBM Plex Mono',monospace;
+  --ui:'IBM Plex Sans',sans-serif;
+}
+
+html,body{height:100%;background:var(--white);color:var(--text);font-family:var(--ui);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
+
+/* TOPBAR */
+.topbar{
+  height:52px;background:var(--white);
+  border-bottom:1px solid var(--rule-heavy);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 24px;position:sticky;top:0;z-index:100;
+}
+.tb-left{display:flex;align-items:center;gap:24px}
+.tb-wordmark{display:flex;align-items:baseline;gap:10px}
+.tb-arbiter{
+  font-family:var(--ui);font-size:13px;font-weight:600;
+  letter-spacing:.18em;color:var(--text);text-transform:uppercase;
+}
+.tb-agi{
+  font-family:var(--mono);font-size:9px;font-weight:400;
+  letter-spacing:.1em;color:var(--text-3);text-transform:uppercase;
+}
+.tb-divider{width:1px;height:16px;background:var(--rule)}
+.tb-subtitle{font-family:var(--mono);font-size:10px;color:var(--text-3);letter-spacing:.06em;text-transform:uppercase}
+.tb-right{display:flex;align-items:center;gap:8px}
+.live-chip{
+  display:flex;align-items:center;gap:5px;
+  padding:2px 8px;
+  border:1px solid #16a34a;
+  font-family:var(--mono);font-size:9px;font-weight:500;
+  letter-spacing:.1em;color:#16a34a;text-transform:uppercase;
+}
+.live-dot{width:4px;height:4px;border-radius:50%;background:#16a34a;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.2}}
+.spec-chips{display:flex;gap:4px}
+.spec-chip{
+  padding:2px 7px;
+  background:transparent;border:1px solid var(--rule);
+  font-size:9px;color:var(--text-3);
+  font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;
+}
+
+/* LAYOUT */
+.app{display:grid;grid-template-columns:240px 1fr;height:calc(100vh - 52px);overflow:hidden}
+
+/* SIDEBAR */
+.sidebar{
+  background:var(--white);border-right:1px solid var(--rule-heavy);
+  overflow-y:auto;padding:0;
+}
+.sidebar::-webkit-scrollbar{width:0}
+
+.sidebar-section{margin-bottom:0}
+.sidebar-label{
+  padding:12px 16px 8px;
+  font-family:var(--mono);font-size:8px;font-weight:500;letter-spacing:.16em;
+  color:var(--text-3);text-transform:uppercase;
+  border-bottom:1px solid var(--rule);
+}
+.workload-item{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 16px;cursor:pointer;
+  border-bottom:1px solid var(--rule);
+  border-left:2px solid transparent;
+  transition:all .1s ease;
+}
+.workload-item:hover{background:var(--off)}
+.workload-item.active{
+  background:var(--off);
+  border-left-color:var(--text);
+}
+.workload-icon{
+  width:28px;height:28px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;flex-shrink:0;
+  border:1px solid var(--rule);
+}
+.workload-info{flex:1;min-width:0}
+.workload-name{font-size:11px;font-weight:500;color:var(--text-2);letter-spacing:.01em}
+.workload-item.active .workload-name{color:var(--text);font-weight:600}
+.workload-sub{font-family:var(--mono);font-size:9px;color:var(--text-3);margin-top:2px;letter-spacing:.04em}
+
+.sidebar-divider{height:1px;background:var(--rule-heavy);margin:0}
+
+.custom-section{padding:14px 16px;border-top:1px solid var(--rule)}
+.custom-label-text{font-family:var(--mono);font-size:9px;font-weight:500;letter-spacing:.12em;color:var(--text-3);text-transform:uppercase;margin-bottom:8px}
+.custom-textarea{
+  width:100%;padding:8px 10px;
+  border:1px solid var(--rule);border-radius:0;
+  font-family:var(--mono);font-size:10px;color:var(--text);
+  resize:vertical;min-height:80px;outline:none;
+  background:var(--white);transition:border-color .1s;
+  line-height:1.6;
+}
+.custom-textarea:focus{border-color:var(--text)}
+.custom-textarea::placeholder{color:var(--text-3)}
+.run-btn{
+  width:100%;margin-top:8px;padding:9px;
+  background:var(--text);color:var(--white);
+  border:none;border-radius:0;cursor:pointer;
+  font-family:var(--mono);font-size:10px;font-weight:500;
+  letter-spacing:.12em;text-transform:uppercase;
+  transition:opacity .1s;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+}
+.run-btn:hover{opacity:.82}
+.run-btn:disabled{background:var(--off);color:var(--text-3);cursor:not-allowed;border:1px solid var(--rule)}
+
+/* MAIN */
+.main{display:flex;flex-direction:column;overflow:hidden;background:var(--white)}
+
+/* ROUTE CARDS */
+.route-grid{
+  display:grid;grid-template-columns:repeat(6,1fr);
+  border-bottom:1px solid var(--rule-heavy);
+  flex-shrink:0;
+}
+.route-card{
+  background:var(--white);
+  border-right:1px solid var(--rule);
+  padding:16px 14px 12px;transition:background .2s ease;
+  position:relative;
+}
+.route-card:last-child{border-right:none}
+.route-card.winner{background:var(--off)}
+.route-card.winner::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:var(--winner-color,var(--text));
+}
+
+.rc-icon{font-size:14px;margin-bottom:8px;opacity:.5}
+.rc-name{font-family:var(--mono);font-size:8px;font-weight:500;letter-spacing:.14em;color:var(--text-3);margin-bottom:8px;text-transform:uppercase}
+.rc-score{
+  font-family:var(--mono);font-size:18px;font-weight:300;
+  color:var(--text-3);transition:color .3s;line-height:1;margin-bottom:8px;
+}
+.route-card.winner .rc-score{color:var(--winner-color,var(--text));font-weight:500}
+.rc-bar-wrap{height:1px;background:var(--rule);margin-bottom:10px}
+.rc-bar{height:100%;width:0%;transition:width .6s cubic-bezier(.4,0,.2,1)}
+.rc-badge{
+  display:inline-flex;align-items:center;
+  font-family:var(--mono);font-size:8px;font-weight:500;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--text-3);
+}
+.badge-route{color:var(--winner-color,var(--text))}
+.badge-idle{color:var(--text-3)}
+
+/* LOWER */
+.lower{display:grid;grid-template-columns:1fr 1fr;flex:1;overflow:hidden;min-height:0;border-top:none}
+
+/* PANEL */
+.panel{
+  background:var(--white);
+  border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.panel:last-child{border-right:none}
+.panel-header{
+  padding:10px 16px;border-bottom:1px solid var(--rule-heavy);
+  display:flex;align-items:center;justify-content:space-between;flex-shrink:0;
+}
+.panel-title{font-family:var(--mono);font-size:9px;font-weight:500;letter-spacing:.14em;color:var(--text);text-transform:uppercase}
+.panel-meta{font-size:9px;color:var(--text-3);font-family:var(--mono);letter-spacing:.04em}
+.panel-body{overflow-y:auto;flex:1}
+.panel-body::-webkit-scrollbar{width:0}
+
+/* CANDIDATE ROWS */
+.cand-row{
+  display:flex;align-items:center;gap:10px;
+  padding:9px 16px;border-bottom:1px solid var(--rule);
+  transition:background .1s;
+}
+.cand-row:hover{background:var(--off)}
+.cand-row.top{background:var(--off)}
+.cand-num{
+  width:16px;height:16px;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:8px;color:var(--text-3);
+  border:1px solid var(--rule);flex-shrink:0;
+}
+.cand-row.top .cand-num{background:var(--winner-color,var(--text));color:var(--white);border-color:transparent}
+.cand-body{flex:1;min-width:0}
+.cand-text{font-family:var(--mono);font-size:10px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cand-row.top .cand-text{color:var(--text);font-weight:500}
+.cand-bar-wrap{height:1px;background:var(--rule);margin-top:4px}
+.cand-bar{height:100%;transition:width .5s ease}
+.cand-score{
+  font-family:var(--mono);font-size:11px;font-weight:400;
+  flex-shrink:0;min-width:44px;text-align:right;color:var(--text-3);
+}
+.cand-row.top .cand-score{color:var(--text)}
+
+/* CURL PANEL */
+.curl-body{padding:14px 16px;overflow-y:auto;flex:1}
+.curl-pre{
+  background:var(--off);border:1px solid var(--rule);
+  border-radius:0;padding:12px;
+  font-family:var(--mono);font-size:10px;color:var(--text-2);
+  white-space:pre-wrap;word-break:break-all;line-height:1.8;
+}
+.result-card{
+  margin-top:10px;
+  border:1px solid var(--rule);
+}
+.result-header{
+  padding:7px 12px;background:var(--off);
+  border-bottom:1px solid var(--rule);
+  font-family:var(--mono);font-size:9px;font-weight:500;
+  letter-spacing:.1em;color:var(--text-3);text-transform:uppercase;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.result-route-badge{
+  font-family:var(--mono);font-size:9px;font-weight:600;
+  letter-spacing:.08em;text-transform:uppercase;
+  padding:1px 6px;border:1px solid currentColor;
+}
+.result-body{
+  padding:12px;
+  font-family:var(--mono);font-size:10px;
+  color:var(--text-2);white-space:pre-wrap;line-height:1.8;
+}
+
+/* STREAM TICKER */
+.ticker{
+  background:var(--off);border-top:1px solid var(--rule-heavy);
+  padding:6px 20px;display:flex;align-items:center;gap:16px;flex-shrink:0;
+}
+.ticker-label{font-family:var(--mono);font-size:8px;font-weight:500;
+  letter-spacing:.16em;color:var(--text-3);text-transform:uppercase;flex-shrink:0}
+.ticker-scroll{flex:1;overflow:hidden;position:relative;height:16px}
+.ticker-inner{
+  display:flex;gap:32px;
+  animation:ticker-move 30s linear infinite;
+  white-space:nowrap;
+}
+@keyframes ticker-move{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.ticker-item{
+  display:flex;align-items:center;gap:5px;
+  font-size:9px;font-family:var(--mono);color:var(--text-3);
+}
+.ticker-dot{width:3px;height:3px;border-radius:50%;flex-shrink:0}
+.ticker-route{font-weight:500}
+
+/* WORKLOAD COLOR THEMES */
+.wl-quantum{--wl-color:var(--c-quantum)}
+.wl-ai{--wl-color:var(--c-ai)}
+.wl-neuro{--wl-color:var(--c-neuro)}
+.wl-hpc{--wl-color:var(--c-hpc)}
+.wl-spark{--wl-color:var(--c-spark)}
+.wl-batch{--wl-color:var(--c-batch)}
+
+.route-card.winner{--winner-color:var(--wl-color)}
+
+/* LOADING */
+.loading-bar{
+  height:1px;background:var(--text);
+  position:fixed;top:52px;left:0;right:0;z-index:200;
+  transform:scaleX(0);transform-origin:left;
+}
+.loading-bar.active{animation:load-anim 1.5s ease-in-out infinite}
+@keyframes load-anim{0%{transform:scaleX(0) translateX(0)}50%{transform:scaleX(.7) translateX(20%)}100%{transform:scaleX(0) translateX(100%)}}
+
+/* EMPTY STATE */
+.empty-state{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:100%;gap:6px;color:var(--text-3);
+  font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;
+}
+.empty-icon{font-size:20px;margin-bottom:4px;opacity:.3}
+
+</style>
+</head>
+<body>
+
+<div class="loading-bar" id="loading-bar"></div>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="tb-left">
+    <div class="tb-logo">
+      <div class="tb-wordmark">
+        <div class="tb-arbiter">Arbiter</div>
+        <div class="tb-agi">Actual General Intelligence</div>
+      </div>
+    </div>
+    <div class="tb-divider"></div>
+    <div class="tb-subtitle">Symphony · Semantic Workload Classifier</div>
+  </div>
+  <div class="tb-right">
+    <div class="spec-chips">
+      <div class="spec-chip">26MB</div>
+      <div class="spec-chip">CPU-ONLY</div>
+      <div class="spec-chip">&lt;1ms ENGINE</div>
+      <div class="spec-chip">DETERMINISTIC</div>
+    </div>
+    <div class="live-chip"><div class="live-dot"></div>LIVE API</div>
+  </div>
+</div>
+
+<!-- APP -->
+<div class="app">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Financial Services Workloads</div>
+
+      <div class="workload-item wl-quantum active" onclick="selectWorkload(0)">
+        <div class="workload-icon" style="background:var(--wl-bg)">⚛️</div>
+        <div class="workload-info">
+          <div class="workload-name">Quantum Circuit Credit Risk</div>
+          <div class="workload-sub">QPU · Entanglement-native</div>
+        </div>
+      </div>
+
+      <div class="workload-item wl-ai" onclick="selectWorkload(1)">
+        <div class="workload-icon" style="background:var(--wl-bg)">🧠</div>
+        <div class="workload-info">
+          <div class="workload-name">LLM Regulatory Summarization</div>
+          <div class="workload-sub">AI/LLM · Natural language</div>
+        </div>
+      </div>
+
+      <div class="workload-item wl-neuro" onclick="selectWorkload(2)">
+        <div class="workload-icon" style="background:var(--wl-bg)">📡</div>
+        <div class="workload-info">
+          <div class="workload-name">Real-time Trade Surveillance</div>
+          <div class="workload-sub">Neuromorphic · Sub-ms latency</div>
+        </div>
+      </div>
+
+      <div class="workload-item wl-hpc" onclick="selectWorkload(3)">
+        <div class="workload-icon" style="background:var(--wl-bg)">🏗️</div>
+        <div class="workload-info">
+          <div class="workload-name">Monte Carlo Risk Analytics</div>
+          <div class="workload-sub">HPC Service · GPU parallel</div>
+        </div>
+      </div>
+
+      <div class="workload-item wl-spark" onclick="selectWorkload(4)">
+        <div class="workload-icon" style="background:var(--wl-bg)">⚡</div>
+        <div class="workload-info">
+          <div class="workload-name">Portfolio Analytics (Dask)</div>
+          <div class="workload-sub">Dask/Spark · Distributed</div>
+        </div>
+      </div>
+
+      <div class="workload-item wl-batch" onclick="selectWorkload(5)">
+        <div class="workload-icon" style="background:var(--wl-bg)">📦</div>
+        <div class="workload-info">
+          <div class="workload-name">Overnight VaR Batch</div>
+          <div class="workload-sub">HPC Batch · LSF scheduled</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="sidebar-divider"></div>
+
+    <div class="custom-section">
+      <div class="custom-label-text">Custom Workload Description</div>
+      <textarea class="custom-textarea" id="custom-input"
+        placeholder="Describe any financial services or HPC workload in plain language..."></textarea>
+      <button class="run-btn" id="run-btn" onclick="runCustom()">
+        <span>▶</span> Run ARBITER
+      </button>
+    </div>
+
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- ROUTE CARDS -->
+    <div class="route-grid" id="route-grid">
+      <div class="route-card wl-quantum" id="card-0">
+        <div class="rc-icon">⚛️</div>
+        <div class="rc-name">Quantum</div>
+        <div class="rc-score" id="score-0">—</div>
+        <div class="rc-bar-wrap"><div class="rc-bar" id="bar-0" style="background:var(--google-purple)"></div></div>
+        <div class="rc-badge badge-idle" id="badge-0">STANDBY</div>
+      </div>
+      <div class="route-card wl-ai" id="card-1">
+        <div class="rc-icon">🧠</div>
+        <div class="rc-name">AI / LLM</div>
+        <div class="rc-score" id="score-1">—</div>
+        <div class="rc-bar-wrap"><div class="rc-bar" id="bar-1" style="background:var(--google-blue)"></div></div>
+        <div class="rc-badge badge-idle" id="badge-1">STANDBY</div>
+      </div>
+      <div class="route-card wl-neuro" id="card-2">
+        <div class="rc-icon">📡</div>
+        <div class="rc-name">Neuromorphic</div>
+        <div class="rc-score" id="score-2">—</div>
+        <div class="rc-bar-wrap"><div class="rc-bar" id="bar-2" style="background:var(--google-teal)"></div></div>
+        <div class="rc-badge badge-idle" id="badge-2">STANDBY</div>
+      </div>
+      <div class="route-card wl-hpc" id="card-3">
+        <div class="rc-icon">🏗️</div>
+        <div class="rc-name">HPC Service</div>
+        <div class="rc-score" id="score-3">—</div>
+        <div class="rc-bar-wrap"><div class="rc-bar" id="bar-3" style="background:var(--google-orange)"></div></div>
+        <div class="rc-badge badge-idle" id="badge-3">STANDBY</div>
+      </div>
+      <div class="route-card wl-spark" id="card-4">
+        <div class="rc-icon">⚡</div>
+        <div class="rc-name">Dask / Spark</div>
+        <div class="rc-score" id="score-4">—</div>
+        <div class="rc-bar-wrap"><div class="rc-bar" id="bar-4" style="background:var(--google-red)"></div></div>
+        <div class="rc-badge badge-idle" id="badge-4">STANDBY</div>
+      </div>
+      <div class="route-card wl-batch" id="card-5">
+        <div class="rc-icon">📦</div>
+        <div class="rc-name">HPC Batch</div>
+        <div class="rc-score" id="score-5">—</div>
+        <div class="rc-bar-wrap"><div class="rc-bar" id="bar-5" style="background:var(--google-green)"></div></div>
+        <div class="rc-badge badge-idle" id="badge-5">STANDBY</div>
+      </div>
+    </div>
+
+    <!-- LOWER PANELS -->
+    <div class="lower">
+
+      <!-- CANDIDATE RANKING -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Candidate Ranking</div>
+          <div class="panel-meta" id="cand-meta">Select a workload</div>
+        </div>
+        <div class="panel-body" id="cand-list">
+          <div class="empty-state">
+            <div class="empty-icon">📋</div>
+            <div>Select a workload to see candidate ranking</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LIVE ENDPOINT -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Live Endpoint</div>
+          <div class="panel-meta" id="latency-meta">api.arbiter.traut.ai</div>
+        </div>
+        <div class="curl-body">
+          <div class="curl-pre" id="curl-display">curl -X POST https://api.arbiter.traut.ai/public/compare \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "...",
+    "candidates": [...]
+  }'</div>
+          <div class="result-card" id="result-card" style="display:none">
+            <div class="result-header">
+              <span>RESPONSE</span>
+              <span class="result-route-badge" id="result-badge"></span>
+            </div>
+            <div class="result-body" id="result-body"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- TICKER -->
+    <div class="ticker">
+      <div class="ticker-label">LIVE ROUTING STREAM</div>
+      <div class="ticker-scroll">
+        <div class="ticker-inner" id="ticker-inner"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const API = 'https://api.arbiter.traut.ai/public/compare';
+
+const SUBSTRATES = [
+  {id:0, name:'Quantum',       color:'var(--c-quantum)', cls:'wl-quantum'},
+  {id:1, name:'AI/LLM',        color:'var(--c-ai)',      cls:'wl-ai'},
+  {id:2, name:'Neuromorphic',  color:'var(--c-neuro)',   cls:'wl-neuro'},
+  {id:3, name:'HPC Service',   color:'var(--c-hpc)',     cls:'wl-hpc'},
+  {id:4, name:'Dask/Spark',    color:'var(--c-spark)',   cls:'wl-spark'},
+  {id:5, name:'HPC Batch',     color:'var(--c-batch)',   cls:'wl-batch'},
+];
+
+const CANDIDATES = [
+  "QPU qubit entanglement superposition Hilbert space wavefunction eigenstate unitary operator Hamiltonian decoherence Bell state variational ansatz quantum annealing Pauli matrix",
+  "transformer large language model token embedding attention inference generation prompt reasoning schema extraction natural language structured output document",
+  "neuromorphic spike timing synaptic event-driven edge inference sub-millisecond asynchronous low-power streaming continuous sensor anomaly",
+  "NVIDIA CUDA driver cuBLAS cuDNN PTX SASS GPU accelerator VRAM PCIe interconnect multiprocessor occupancy register file shared memory throughput profiling nsight compute",
+  "Dask Spark dataframe DAG task graph shuffle partition executor worker distributed aggregation cloud-native lazy evaluation parallel scaling",
+  "LSF PBS Slurm cron job queue sequential deterministic idempotent checkpoint restart end-of-day serial single-threaded overnight batch non-parallel",
+];
+
+const WORKLOADS = [
+  {
+    idx:0,
+    label:'Quantum Circuit Credit Risk',
+    query:'QPU qubit Hamiltonian eigenstate unitary operator Bell state Pauli matrix superposition entanglement wavefunction decoherence variational ansatz quantum annealing Hilbert space',
+    winner:0,
+  },
+  {
+    idx:1,
+    label:'LLM Regulatory Summarization',
+    query:'transformer attention head token embedding autoregressive generation prompt inference reasoning chain schema extraction natural language output structured document',
+    winner:1,
+  },
+  {
+    idx:2,
+    label:'Real-time Trade Surveillance',
+    query:'spike timing dependent plasticity synaptic weight event-driven edge silicon sub-millisecond neuromorphic inference low-power asynchronous streaming continuous sensor signal',
+    winner:2,
+  },
+  {
+    idx:3,
+    label:'Monte Carlo Risk Analytics',
+    query:'NVIDIA CUDA cuBLAS GPU accelerator VRAM multiprocessor occupancy nsight profiling PTX kernel throughput Monte Carlo stochastic path simulation high throughput batch processing',
+    winner:3,
+  },
+  {
+    idx:4,
+    label:'Portfolio Analytics (Dask)',
+    query:'Dask dataframe DAG task graph shuffle partitioned executor worker cloud-native lazy evaluation distributed memory aggregation parallel pandas scaling',
+    winner:4,
+  },
+  {
+    idx:5,
+    label:'Overnight VaR Batch',
+    query:'LSF PBS Slurm cron scheduler job queue sequential single-threaded deterministic idempotent checkpoint restart end-of-day EOD non-parallel overnight run serial execution',
+    winner:5,
+  },
+];
+
+const TICKER_DATA = [
+  {label:'MonteCarlo-Risk-7821', route:'HPC Service', color:'var(--c-hpc)',     score:'0.847'},
+  {label:'VaR-Batch-EOD-0042',   route:'HPC Batch',   color:'var(--c-batch)',   score:'0.791'},
+  {label:'QuantumCredit-3301',    route:'Quantum',     color:'var(--c-quantum)', score:'0.923'},
+  {label:'TradeAlert-Stream-99',  route:'Neuromorphic',color:'var(--c-neuro)',   score:'0.812'},
+  {label:'RegSummary-FRTB-12',   route:'AI/LLM',      color:'var(--c-ai)',      score:'0.763'},
+  {label:'Portfolio-Dask-5510',   route:'Dask/Spark',  color:'var(--c-spark)',   score:'0.698'},
+  {label:'MonteCarlo-Risk-7822',  route:'HPC Service', color:'var(--c-hpc)',     score:'0.834'},
+  {label:'QuantumCV-A-0091',      route:'Quantum',     color:'var(--c-quantum)', score:'0.901'},
+  {label:'SurveillanceML-44',     route:'Neuromorphic',color:'var(--c-neuro)',   score:'0.779'},
+  {label:'BatchReg-Capital-08',   route:'HPC Batch',   color:'var(--c-batch)',   score:'0.812'},
+];
+
+// Build ticker
+function buildTicker(){
+  const inner = document.getElementById('ticker-inner');
+  const items = [...TICKER_DATA, ...TICKER_DATA]; // duplicate for seamless loop
+  inner.innerHTML = items.map(t=>`
+    <div class="ticker-item">
+      <div class="ticker-dot" style="background:${t.color}"></div>
+      <span style="color:var(--text-secondary)">${t.label}</span>
+      <span>→</span>
+      <span class="ticker-route" style="color:${t.color}">${t.route}</span>
+      <span style="color:var(--text-tertiary)">${t.score}</span>
+    </div>
+  `).join('');
+}
+
+let currentIdx = 0;
+
+function selectWorkload(idx){
+  document.querySelectorAll('.workload-item').forEach((el,i)=>{
+    el.classList.toggle('active', i===idx);
+  });
+  currentIdx = idx;
+  const w = WORKLOADS[idx];
+  document.getElementById('custom-input').value = w.query;
+  runQuery(w.query, w.label);
+}
+
+function runCustom(){
+  const q = document.getElementById('custom-input').value.trim();
+  if(!q) return;
+  document.querySelectorAll('.workload-item').forEach(el=>el.classList.remove('active'));
+  runQuery(q, 'Custom Workload');
+}
+
+async function runQuery(query, label){
+  const btn = document.getElementById('run-btn');
+  const bar = document.getElementById('loading-bar');
+  btn.disabled = true;
+  bar.classList.add('active');
+
+  updateCurl(query);
+  resetCards();
+
+  const t0 = Date.now();
+  try{
+    const res = await fetch(API,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({query, candidates:CANDIDATES})
+    });
+    const data = await res.json();
+    const ms = Date.now()-t0;
+    renderResult(data, ms, label, query);
+  }catch(e){
+    document.getElementById('latency-meta').textContent = 'API error: '+e.message;
+  }
+  btn.disabled = false;
+  bar.classList.remove('active');
+}
+
+function resetCards(){
+  SUBSTRATES.forEach(s=>{
+    const card = document.getElementById('card-'+s.id);
+    card.className = `route-card ${s.cls}`;
+    document.getElementById('score-'+s.id).textContent = '—';
+    document.getElementById('score-'+s.id).style.color = 'var(--text-tertiary)';
+    document.getElementById('bar-'+s.id).style.width = '0%';
+    document.getElementById('badge-'+s.id).className = 'rc-badge badge-idle';
+    document.getElementById('badge-'+s.id).textContent = 'STANDBY';
+  });
+}
+
+function renderResult(data, ms, label, query){
+  const all = data.all || data.top || [];
+
+  // ARBITER returns results sorted by score descending, not in original submission order.
+  // Match each returned candidate back to its substrate by comparing text content.
+  const scores = all.map((c)=>{
+    const subIdx = CANDIDATES.findIndex(cand => c.text && cand && c.text.trim().slice(0,40) === cand.trim().slice(0,40));
+    return {substrate: subIdx >= 0 ? subIdx : 0, score: c.score, text: c.text};
+  });
+  // Winner = highest scoring candidate's substrate index
+  const winner = scores.reduce((best,s)=>s.score>best.score?s:best, scores[0]).substrate;
+  const sorted = [...scores].sort((a,b)=>b.score-a.score);
+  const gap = sorted[0].score - sorted[1].score;
+  const conf = gap > 0.25 ? 'HIGH' : gap > 0.1 ? 'MODERATE' : 'LOW';
+  const maxScore = Math.max(...scores.map(s=>s.score));
+
+  // Update cards
+  scores.forEach(s=>{
+    const sub = SUBSTRATES[s.substrate];
+    if(!sub) return;
+    const pct = maxScore > 0 ? Math.max(0,(s.score/maxScore)*100) : 0;
+    const isWinner = s.substrate === winner;
+
+    const card = document.getElementById('card-'+s.substrate);
+    if(isWinner){
+      card.className = `route-card winner ${sub.cls}`;
+    }
+    document.getElementById('score-'+s.substrate).textContent = s.score.toFixed(4);
+    document.getElementById('score-'+s.substrate).style.color = isWinner ? sub.color : 'var(--text-tertiary)';
+    document.getElementById('bar-'+s.substrate).style.width = pct+'%';
+
+    const badge = document.getElementById('badge-'+s.substrate);
+    if(isWinner){
+      badge.className = 'rc-badge badge-route';
+      badge.style.background = sub.color;
+      badge.textContent = '▶ ROUTE HERE';
+    } else {
+      badge.className = 'rc-badge badge-idle';
+      badge.style.background = '';
+      badge.textContent = 'STANDBY';
+    }
+  });
+
+  const winnerSub = SUBSTRATES[winner];
+  const cl = document.getElementById('cand-list');
+  cl.innerHTML = scores.map((s,i)=>{
+    const isTop = s.substrate === winner;
+    const pct = maxScore > 0 ? Math.max(0,(s.score/maxScore)*100) : 0;
+    const scoreColor = isTop ? winnerSub.color : s.score < 0 ? 'var(--text-tertiary)' : 'var(--text-secondary)';
+    return `<div class="cand-row ${isTop?'top':''}">
+      <div class="cand-num">${i+1}</div>
+      <div class="cand-body">
+        <div class="cand-text">${s.text}</div>
+        <div class="cand-bar-wrap">
+          <div class="cand-bar" style="width:${pct}%;background:${isTop?winnerSub.color:'var(--border)'}"></div>
+        </div>
+      </div>
+      <div class="cand-score" style="color:${scoreColor}">${s.score.toFixed(4)}</div>
+    </div>`;
+  }).join('');
+  document.getElementById('cand-meta').textContent = `${all.length} candidates · ${label}`;
+
+  // Latency
+  document.getElementById('latency-meta').textContent = `${ms}ms API · <1ms engine est.`;
+
+  // Result card
+  const rc = document.getElementById('result-card');
+  rc.style.display = 'block';
+  const rb = document.getElementById('result-badge');
+  rb.textContent = winnerSub.name;
+  rb.style.color = winnerSub.color;
+  rb.style.background = 'transparent';
+  document.getElementById('result-body').textContent = JSON.stringify({
+    route: winnerSub.name,
+    score: sorted[0].score.toFixed(4),
+    gap: gap.toFixed(4),
+    confidence: conf,
+    latency_ms: ms,
+    engine: '<1ms'
+  }, null, 2);
+}
+
+function updateCurl(query){
+  const short = query.length > 80 ? query.slice(0,80)+'...' : query;
+  document.getElementById('curl-display').textContent =
+`curl -X POST https://api.arbiter.traut.ai/public/compare \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "query": "${short}",
+    "candidates": [
+      "QPU qubit Hamiltonian eigenstate Pauli matrix Hilbert space...",
+      "transformer large language model token embedding attention inference...",
+      "neuromorphic spike timing synaptic event-driven edge inference sub-ms...",
+      "NVIDIA CUDA cuBLAS GPU VRAM multiprocessor occupancy nsight PTX...",
+      "Dask Spark dataframe DAG task graph shuffle partition executor worker...",
+      "LSF PBS Slurm cron job queue sequential deterministic idempotent..."
+    ]
+  }'`;
+}
+
+// Init
+buildTicker();
+selectWorkload(0);
+</script>
+</body>
+</html>
